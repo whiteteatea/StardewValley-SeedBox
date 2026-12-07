@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Stardew Valley 1.6 / SMAPI 4.x 运行在 .NET 6 上，mod 必须与之一致。 -->
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableHarmony>true</EnableHarmony>
+
+    <AssemblyName>SeedBox</AssemblyName>
+    <EnableModDeploy>false</EnableModDeploy>
+    <ModFolderName>SeedBox</ModFolderName>
+    <RootNamespace>SeedBox</RootNamespace>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- 星露谷游戏安装路径。留空时由 ModBuildConfig 自动探测（Steam 注册表 / GOG / Xbox / 常见目录）。
+         换机器或自动探测失败时：设置环境变量 STARDEW_GAME_PATH 指向游戏目录，
+         或者 cmd 里用 dotnet build -p:GamePath="D:\Games\Stardew Valley" 覆盖。 -->
+    <GamePath Condition="'$(GamePath)' == '' and '$(STARDEW_GAME_PATH)' != ''">$(STARDEW_GAME_PATH)</GamePath>
+
+    <!-- 构建产物（Nexus 发布包）统一输出到工作区根目录的 dist\ 文件夹。 -->
+    <ModZipPath>$(MSBuildProjectDirectory)\..\..\dist\</ModZipPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="assets\seedbox.png" />
+    <Content Include="assets\seedbox.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <None Remove="i18n\default.json" />
+    <Content Include="i18n\default.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <None Remove="i18n\zh.json" />
+    <Content Include="i18n\zh.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <None Remove="manifest.json" />
+    <Content Include="manifest.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <None Remove="README.md" />
+    <Content Include="README.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <None Remove="NEXUS.md" />
+    <Content Include="NEXUS.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <None Remove="CHANGELOG.md" />
+    <Content Include="CHANGELOG.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>
