@@ -1,0 +1,17 @@
+# 构建输出（由 dotnet build 生成，不入库）
+bin/
+obj/
+dist/
+*.zip
+
+# IDE / 本地工具产生的文件
+.vs/
+.vscode/
+*.user
+*.suo
+*.DotSettings.user
+
+# 系统文件
+Thumbs.db
+desktop.ini
+.DS_Store
