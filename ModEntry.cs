@@ -83,6 +83,40 @@ namespace SeedBox
             this.Monitor.Log("Seed Box loaded. Buy it from Pierre's shop.", LogLevel.Info);
         }
 
+        private static readonly string[] SeasonKeys = { "season.spring", "season.summer", "season.fall", "season.winter", "season.cross" };
+        private static readonly string[] TypeKeys = { "type.crop", "type.fruit-tree", "type.bush", "type.flower" };
+
+        /// <summary>
+        /// Read a translation without ever exposing SMAPI's
+        /// "(no translation:...)" placeholder (or an empty value) to the player.
+        /// </summary>
+        public static string GetText(string key, string fallback)
+        {
+            string text = I18n.Get(key).ToString();
+            if (text.Trim().Length == 0)
+                return fallback;
+
+            return text.StartsWith("(no translation:", StringComparison.Ordinal)
+                ? fallback
+                : text;
+        }
+
+        /// <summary>
+        /// The localized page name built from the two-dimensional tab layout,
+        /// e.g. section 0 is "春季作物" / "Spring Crops".
+        /// </summary>
+        public static string GetSectionName(int section)
+        {
+            if (section < 0 || section >= SectionCount)
+                return string.Empty;
+
+            string season = I18n.Get(SeasonKeys[section / 4]).ToString();
+            string type = I18n.Get(TypeKeys[section % 4]).ToString();
+            return GetText("section.name", "{season} {type}")
+                .Replace("{season}", season)
+                .Replace("{type}", type);
+        }
+
         /// <summary>Whether a chest object is one of our seed boxes.</summary>
         public static bool IsSeedBox(Chest? chest)
         {

@@ -4,8 +4,8 @@ using StardewValley.Objects;
 namespace SeedBox.Patches
 {
     /// <summary>
-    /// Make the box report all 540 slots so Convenient Inventory / vanilla
-    /// addItem calls can fill every compartment.
+    /// Make the box report all 960 slots (20 pages x 48) so Convenient
+    /// Inventory / vanilla addItem calls can fill every compartment.
     /// </summary>
     [HarmonyPatch(typeof(Chest), nameof(Chest.GetActualCapacity))]
     internal static class ChestCapacityPatch

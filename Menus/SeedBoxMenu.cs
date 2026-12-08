@@ -69,7 +69,7 @@ namespace SeedBox.Menus
         {
             this.chest = chest;
 
-            // A normal 12 x 3 chest grid, exactly 36 slots.
+            // One page is a 12 x 4 grid: exactly 48 stacks.
             this.ItemsToGrabMenu = new InventoryMenu(
                 0,
                 0,
@@ -211,12 +211,6 @@ namespace SeedBox.Menus
                 if (this.chest.Items.Any(existing => ReferenceEquals(existing, item)))
                     continue;
 
-                if (this.chest.Items.Count >= ModEntry.TotalCapacity
-                    && !Game1.player.addItemToInventoryBool(item))
-                {
-                    // Keep it in the box rather than losing it.
-                }
-
                 this.chest.Items.Add(item);
             }
 
@@ -234,20 +228,30 @@ namespace SeedBox.Menus
             Game1.playSound("smallSelect");
         }
 
-        private int CountInSection(int section)
+        /// <summary>Format one or more page names, e.g. “春季作物”、“夏季作物”.</summary>
+        private static string FormatSectionNames(IEnumerable<int> sections)
         {
-            return this.chest.Items.Count(item => item is not null && SeedBoxSorter.GetSection(item) == section);
+            List<int> distinct = sections.Distinct().ToList();
+
+            string separator = ModEntry.GetText("section.separator", ", ");
+            string quote = ModEntry.GetText("section.quote", "\"{section}\"");
+            List<string> names = distinct
+                .Take(3)
+                .Select(section => quote.Replace("{section}", ModEntry.GetSectionName(section)))
+                .ToList();
+
+            if (distinct.Count > 3)
+                names.Add(ModEntry.GetText("section.more", "..."));
+
+            return string.Join(separator, names);
         }
 
-        private int FindSectionWithRoom(int except)
+        /// <summary>Tell the player that one specific page can't take another stack.</summary>
+        private static void ShowSectionFullMessage(int section)
         {
-            for (int i = 0; i < ModEntry.SectionCount; i++)
-            {
-                if (i != except && this.CountInSection(i) < ModEntry.SlotsPerSection)
-                    return i;
-            }
-
-            return -1;
+            Game1.showRedMessage(
+                ModEntry.GetText("message.section-full", "{sections} is full.")
+                    .Replace("{sections}", FormatSectionNames(new[] { section })));
         }
 
         /// <summary>Merge a stack into existing chest stacks; returns the number of items merged.</summary>
@@ -282,7 +286,9 @@ namespace SeedBox.Menus
             this.CommitSection();
 
             int movedItems = 0;
+            int skippedStacks = 0;
             bool boxFull = false;
+            HashSet<int> fullSections = new();
 
             for (int i = Game1.player.Items.Count - 1; i >= 0; i--)
             {
@@ -290,12 +296,14 @@ namespace SeedBox.Menus
                 if (item is null || !SeedBoxSorter.IsStorable(item))
                     continue;
 
+                // Every item keeps its own natural page. Deposit-all never
+                // re-routes an item into a different tab.
                 int section = SeedBoxSorter.Classify(item);
                 if (onlyCurrentPage && section != this.CurrentSection)
                     continue;
 
-                // First fill existing stacks of the same item, like a vanilla
-                // chest would. This works even when every slot is occupied.
+                // Topping up an existing stack doesn't need a new cell, so it
+                // is always allowed, even when the page is completely full.
                 int merged = this.MergeIntoExistingStacks(item);
                 movedItems += merged;
 
@@ -308,19 +316,17 @@ namespace SeedBox.Menus
                 if (this.chest.Items.Count >= ModEntry.TotalCapacity)
                 {
                     boxFull = true;
-                    break;
+                    skippedStacks++;
+                    continue;
                 }
 
-                if (this.CountInSection(section) >= ModEntry.SlotsPerSection)
+                if (!SeedBoxSorter.HasRoomInSection(this.chest, section))
                 {
-                    if (onlyCurrentPage)
-                        continue;
-
-                    int alternate = this.FindSectionWithRoom(section);
-                    if (alternate < 0)
-                        continue;
-
-                    section = alternate;
+                    // The page is full (12 x 4 cells used). Leave the stack in
+                    // the backpack and report the page by its tab name.
+                    fullSections.Add(section);
+                    skippedStacks++;
+                    continue;
                 }
 
                 item.modData[ModEntry.SectionKey] = section.ToString();
@@ -338,11 +344,19 @@ namespace SeedBox.Menus
                     ModEntry.I18n.Get("message.stored").ToString().Replace("{count}", movedItems.ToString()),
                     2));
             }
-            else if (boxFull)
+
+            if (boxFull)
             {
                 Game1.showRedMessage(ModEntry.I18n.Get("message.box-full"));
             }
-            else
+            else if (fullSections.Count > 0)
+            {
+                Game1.showRedMessage(
+                    ModEntry.GetText("message.deposit-full", "{sections} is full; {count} stack(s) were not stored.")
+                        .Replace("{sections}", FormatSectionNames(fullSections))
+                        .Replace("{count}", skippedStacks.ToString()));
+            }
+            else if (movedItems <= 0)
             {
                 Game1.showRedMessage(ModEntry.I18n.Get("message.nothing-to-store"));
             }
@@ -515,29 +529,25 @@ namespace SeedBox.Menus
 
             int before = working.Stack;
             int moved = this.MergeIntoExistingStacks(working);
+            int section = SeedBoxSorter.Classify(working);
+            bool rejected = false;
 
             if (working.Stack > 0)
             {
                 if (this.chest.Items.Count >= ModEntry.TotalCapacity)
                 {
                     Game1.showRedMessage(ModEntry.I18n.Get("message.box-full"));
+                    rejected = true;
+                }
+                else if (!SeedBoxSorter.HasRoomInSection(this.chest, section))
+                {
+                    // The item's own page already uses all 12 x 4 cells. Keep
+                    // it in the backpack; never push it into another tab.
+                    ShowSectionFullMessage(section);
+                    rejected = true;
                 }
                 else
                 {
-                    int section = SeedBoxSorter.Classify(working);
-                    if (this.CountInSection(section) >= ModEntry.SlotsPerSection)
-                    {
-                        int alternate = this.FindSectionWithRoom(section);
-                        if (alternate < 0)
-                        {
-                            Game1.showRedMessage(ModEntry.I18n.Get("message.full"));
-                            this.RefreshPage();
-                            return;
-                        }
-
-                        section = alternate;
-                    }
-
                     working.modData[ModEntry.SectionKey] = section.ToString();
                     this.chest.Items.Add(working);
                     moved += working.Stack;
@@ -546,7 +556,10 @@ namespace SeedBox.Menus
 
             if (moved <= 0)
             {
-                Game1.showRedMessage(ModEntry.I18n.Get("message.full"));
+                if (!rejected)
+                    Game1.showRedMessage(ModEntry.I18n.Get("message.full"));
+
+                this.RefreshPage();
                 return;
             }
 

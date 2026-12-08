@@ -1,7 +1,7 @@
 {
   "Name": "Seed Box",
   "Author": "whiteteateatea1",
-  "Version": "1.0.0",
+  "Version": "1.0.1",
   "Description": "在皮埃尔商店购买种子箱，按季节和类别分类存放种子、果树苗和花种。兼容 Chests Anywhere 和 Convenient Inventory。",
   "UniqueID": "whiteteateatea1.SeedBox",
   "EntryDll": "SeedBox.dll",

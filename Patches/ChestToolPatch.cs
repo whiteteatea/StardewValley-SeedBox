@@ -7,7 +7,7 @@ using StardewValley.Tools;
 namespace SeedBox.Patches
 {
     /// <summary>
-    /// Prevent a full seed box from spilling 540 items on the ground when
+    /// Prevent a full seed box from spilling its 960 items on the ground when
     /// picked up. An empty box can still be picked up normally.
     /// </summary>
     [HarmonyPatch(typeof(Chest), nameof(Chest.performToolAction))]

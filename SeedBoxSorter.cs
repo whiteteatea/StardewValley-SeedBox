@@ -238,6 +238,21 @@ namespace SeedBox
             return FindCrop(item) is not null;
         }
 
+        /// <summary>
+        /// Number of item stacks stored in one section. Every stack occupies
+        /// exactly one of the 12 x 4 = 48 cells of that page.
+        /// </summary>
+        public static int CountInSection(Chest chest, int section)
+        {
+            return chest.Items.Count(item => item is not null && GetSection(item) == section);
+        }
+
+        /// <summary>Whether the section still has a free grid cell for a new stack.</summary>
+        public static bool HasRoomInSection(Chest chest, int section)
+        {
+            return CountInSection(chest, section) < ModEntry.SlotsPerSection;
+        }
+
         /// <summary>Re-classify and compact the chest contents. Call when a menu opens/closes.</summary>
         public static void SortChest(Chest chest)
         {
@@ -253,21 +268,18 @@ namespace SeedBox
                 buckets[section].Add(item);
             }
 
-            // A section can hold 36 slots. Move overflow into any section with
-            // room; this only matters for heavily modded item sets.
+            // A page holds at most 12 x 4 = 48 stacks. Overflow is never pushed
+            // into another tab: that would mix seasons/categories and let a
+            // "full" page quietly keep accepting items. Instead, the surplus is
+            // handed back to the player (legacy saves and mods that insert into
+            // the chest directly can still cause this).
+            List<Item> overflow = new();
             for (int section = 0; section < buckets.Length; section++)
             {
                 while (buckets[section].Count > ModEntry.SlotsPerSection)
                 {
-                    Item extra = buckets[section][^1];
+                    overflow.Add(buckets[section][^1]);
                     buckets[section].RemoveAt(buckets[section].Count - 1);
-
-                    int target = FindSectionWithRoom(buckets, section);
-                    if (target < 0)
-                        break;
-
-                    extra.modData[ModEntry.SectionKey] = target.ToString();
-                    buckets[target].Add(extra);
                 }
             }
 
@@ -295,17 +307,30 @@ namespace SeedBox
                 foreach (Item item in bucket)
                     chest.Items.Add(item);
             }
+
+            ReturnOverflowToPlayer(overflow);
         }
 
-        private static int FindSectionWithRoom(List<Item>[] buckets, int except)
+        /// <summary>
+        /// Hand stacks that don't fit into their 48-slot page back to the
+        /// player, dropping them at the player's feet only when the backpack is
+        /// full so nothing is ever lost.
+        /// </summary>
+        private static void ReturnOverflowToPlayer(List<Item> overflow)
         {
-            for (int i = 0; i < buckets.Length; i++)
+            if (overflow.Count == 0)
+                return;
+
+            foreach (Item item in overflow)
             {
-                if (i != except && buckets[i].Count < ModEntry.SlotsPerSection)
-                    return i;
+                Item? leftover = Game1.player.addItemToInventory(item);
+                if (leftover is not null)
+                    Game1.createItemDebris(leftover, Game1.player.getStandingPosition(), Game1.player.FacingDirection, Game1.player.currentLocation);
             }
 
-            return -1;
+            Game1.showRedMessage(
+                ModEntry.GetText("message.overflow", "{count} stack(s) exceeded the page capacity and were returned to you.")
+                    .Replace("{count}", overflow.Count.ToString()));
         }
 
         private static int Section(int season, int type)
