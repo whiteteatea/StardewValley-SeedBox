@@ -34,6 +34,7 @@ namespace SeedBox.Menus
 
         private Rectangle sidebarRect;
         private Rectangle gridRect;
+        private Rectangle gridPanelRect;
         private Rectangle playerRect;
         private Rectangle bottomPanelRect;
         private Rectangle tabStripRect;
@@ -41,6 +42,15 @@ namespace SeedBox.Menus
         private int headerY;
         private int tabY;
         private int footerY;
+
+        // Unique clickable-component IDs used by the controller cursor
+        // navigation. The base game uses IDs like 4857/5948 for its own
+        // buttons, so these stay out of the way.
+        private const int SeasonButtonIdBase = 100;
+        private const int TypeTabIdBase = 200;
+        private const int GridSlotIdBase = 1000;
+        private const int FooterButtonIdBase = 1100;
+        private const int InventorySlotIdBase = 2000;
 
         public SeedBoxMenu(Chest chest)
             : base(
@@ -96,21 +106,39 @@ namespace SeedBox.Menus
             int uiWidth = Game1.uiViewport.Width;
             int uiHeight = Game1.uiViewport.Height;
 
-            this.width = Math.Min(1000, uiWidth - 16);
-            this.height = Math.Min(670, uiHeight - 16);
+            // Slightly larger than the first layout so the page and backpack
+            // grids sit inside their panels with a fully visible frame.
+            this.width = Math.Min(1024, uiWidth - 16);
+            this.height = Math.Min(690, uiHeight - 16);
             this.xPositionOnScreen = Math.Max(8, (uiWidth - this.width) / 2);
             this.yPositionOnScreen = Math.Max(8, (uiHeight - this.height) / 2);
 
-            this.headerY = this.yPositionOnScreen + 12;
+            this.headerY = this.yPositionOnScreen + 8;
             this.titleRect = new Rectangle(this.xPositionOnScreen + 16, this.headerY, 156, 50);
-            this.gridRect = new Rectangle(this.xPositionOnScreen + 184, this.headerY + 60, 768, 256);
             this.tabY = this.headerY;
-            this.tabStripRect = new Rectangle(this.gridRect.X - 4, this.tabY - 4, 776, 52);
-            this.footerY = this.gridRect.Bottom + 24;
-            this.sidebarRect = new Rectangle(this.xPositionOnScreen + 16, this.gridRect.Y - 8, 156, this.gridRect.Height + 16);
 
-            this.bottomPanelRect = new Rectangle(this.gridRect.X - 32, this.yPositionOnScreen + 422, 832, 248);
-            this.playerRect = new Rectangle(this.bottomPanelRect.X + 32, this.bottomPanelRect.Y + 32, 768, 192);
+            // The page grid is 12 x 4 cells. InventoryMenu offsets its first
+            // row 4px up, so the cells span [gridRect.X, gridRect.Y - 4] to
+            // [gridRect.X + 768, gridRect.Y + 264]. The background panel adds
+            // a 24px margin on every side: the 20px texture-box border plus
+            // 4px of padding, so no cell is ever drawn over the border.
+            this.gridRect = new Rectangle(this.xPositionOnScreen + 208, this.headerY + 82, 768, 256);
+            this.gridPanelRect = new Rectangle(
+                this.gridRect.X - 24,
+                this.gridRect.Y - 28,
+                this.gridRect.Width + 48,
+                this.gridRect.Height + 60);
+            this.tabStripRect = new Rectangle(this.gridRect.X - 4, this.tabY - 4, 776, 52);
+            this.sidebarRect = new Rectangle(this.xPositionOnScreen + 16, this.gridPanelRect.Y, 156, this.gridPanelRect.Height);
+            this.footerY = this.gridPanelRect.Bottom + 8;
+
+            // Same 24px frame around the 12 x 3 backpack grid.
+            this.bottomPanelRect = new Rectangle(
+                this.gridRect.X - 24,
+                this.yPositionOnScreen + this.height - 248,
+                this.gridRect.Width + 48,
+                248);
+            this.playerRect = new Rectangle(this.gridRect.X, this.bottomPanelRect.Y + 28, 768, 192);
 
             this.ItemsToGrabMenu.SetPosition(this.gridRect.X, this.gridRect.Y);
             this.inventory.SetPosition(this.playerRect.X, this.playerRect.Y);
@@ -118,8 +146,12 @@ namespace SeedBox.Menus
             this.seasonButtons.Clear();
             for (int i = 0; i < 5; i++)
             {
+                // Fill the sidebar panel from top to bottom: 2px inner padding
+                // above the first cell and 3px below the last one (the rest is
+                // the 20px panel border), so the cells sit tight against the
+                // background frame.
                 this.seasonButtons.Add(new ClickableComponent(
-                    new Rectangle(this.sidebarRect.X + 8, this.gridRect.Y + i * 52, 140, 48),
+                    new Rectangle(this.sidebarRect.X + 8, this.sidebarRect.Y + 22 + i * 55, 140, 51),
                     $"season-{i}"));
             }
 
@@ -141,7 +173,7 @@ namespace SeedBox.Menus
             }
 
             this.upperRightCloseButton = new ClickableTextureComponent(
-                new Rectangle(this.xPositionOnScreen + this.width - 44, this.yPositionOnScreen + 8, 36, 36),
+                new Rectangle(this.gridRect.Right + 4, this.headerY, 36, 36),
                 Game1.mouseCursors,
                 new Rectangle(337, 494, 12, 12),
                 2.9f);
@@ -167,6 +199,206 @@ namespace SeedBox.Menus
                     64,
                     104);
             }
+
+            this.SetupControllerNavigation();
+        }
+
+        /// <summary>
+        /// Give every interactive element a unique ID and explicit neighbor
+        /// links, so the controller cursor can reach the tabs, season column,
+        /// action buttons, page cells and backpack cells (and never gets stuck).
+        /// </summary>
+        private void SetupControllerNavigation()
+        {
+            int gridColumns = this.ItemsToGrabMenu.capacity / this.ItemsToGrabMenu.rows;
+            int gridRows = this.ItemsToGrabMenu.rows;
+            int inventoryColumns = this.inventory.capacity / this.inventory.rows;
+            int inventoryRows = this.inventory.rows;
+
+            for (int i = 0; i < this.seasonButtons.Count; i++)
+                this.seasonButtons[i].myID = SeasonButtonIdBase + i;
+
+            for (int i = 0; i < this.typeButtons.Count; i++)
+                this.typeButtons[i].myID = TypeTabIdBase + i;
+
+            for (int i = 0; i < this.footerButtons.Count; i++)
+                this.footerButtons[i].myID = FooterButtonIdBase + i;
+
+            if (this.upperRightCloseButton is not null)
+                this.upperRightCloseButton.myID = IClickableMenu.upperRightCloseButton_ID;
+
+            for (int i = 0; i < this.ItemsToGrabMenu.inventory.Count; i++)
+                this.ItemsToGrabMenu.inventory[i].myID = GridSlotIdBase + i;
+
+            for (int i = 0; i < this.inventory.inventory.Count; i++)
+                this.inventory.inventory[i].myID = InventorySlotIdBase + i;
+
+            int typeTabSpan = Math.Max(1, gridColumns / Math.Max(1, this.typeButtons.Count));
+            int footerColumnSpan = Math.Max(1, gridColumns / Math.Max(1, this.footerButtons.Count));
+
+            // Page grid (12 x 4).
+            for (int row = 0; row < gridRows && row * gridColumns < this.ItemsToGrabMenu.inventory.Count; row++)
+            {
+                for (int column = 0; column < gridColumns && row * gridColumns + column < this.ItemsToGrabMenu.inventory.Count; column++)
+                {
+                    int index = row * gridColumns + column;
+                    ClickableComponent slot = this.ItemsToGrabMenu.inventory[index];
+                    slot.leftNeighborID = column > 0
+                        ? GridSlotIdBase + index - 1
+                        : SeasonButtonIdBase + this.FindNearestSeasonForRow(row);
+                    slot.rightNeighborID = column < gridColumns - 1
+                        ? GridSlotIdBase + index + 1
+                        : -1;
+                    slot.upNeighborID = row > 0
+                        ? GridSlotIdBase + index - gridColumns
+                        : TypeTabIdBase + Math.Min(column / typeTabSpan, this.typeButtons.Count - 1);
+                    slot.downNeighborID = row < gridRows - 1
+                        ? GridSlotIdBase + index + gridColumns
+                        : FooterButtonIdBase + Math.Min(column / footerColumnSpan, this.footerButtons.Count - 1);
+                }
+            }
+
+            // Season column.
+            for (int i = 0; i < this.seasonButtons.Count; i++)
+            {
+                ClickableComponent button = this.seasonButtons[i];
+                int row = this.FindNearestGridRow(button);
+                button.leftNeighborID = -1;
+                button.upNeighborID = i > 0 ? SeasonButtonIdBase + i - 1 : -1;
+                button.downNeighborID = i < this.seasonButtons.Count - 1 ? SeasonButtonIdBase + i + 1 : -1;
+                button.rightNeighborID = GridSlotIdBase + row * gridColumns;
+            }
+
+            // Category tabs.
+            for (int i = 0; i < this.typeButtons.Count; i++)
+            {
+                ClickableComponent tab = this.typeButtons[i];
+                int middleColumn = Math.Min(gridColumns - 1, i * typeTabSpan + typeTabSpan / 2);
+                tab.leftNeighborID = i > 0 ? TypeTabIdBase + i - 1 : -1;
+                tab.rightNeighborID = i < this.typeButtons.Count - 1
+                    ? TypeTabIdBase + i + 1
+                    : (this.upperRightCloseButton is not null ? this.upperRightCloseButton.myID : -1);
+                tab.upNeighborID = -1;
+                tab.downNeighborID = GridSlotIdBase + middleColumn;
+            }
+
+            if (this.upperRightCloseButton is not null)
+            {
+                this.upperRightCloseButton.leftNeighborID = this.typeButtons.Count > 0
+                    ? TypeTabIdBase + this.typeButtons.Count - 1
+                    : -1;
+                this.upperRightCloseButton.rightNeighborID = -1;
+                this.upperRightCloseButton.upNeighborID = -1;
+                this.upperRightCloseButton.downNeighborID = -1;
+            }
+
+            // Action buttons.
+            for (int i = 0; i < this.footerButtons.Count; i++)
+            {
+                ClickableComponent button = this.footerButtons[i];
+                int column = Math.Min(gridColumns - 1, i * footerColumnSpan + footerColumnSpan / 2);
+                button.leftNeighborID = i > 0 ? FooterButtonIdBase + i - 1 : -1;
+                button.rightNeighborID = i < this.footerButtons.Count - 1 ? FooterButtonIdBase + i + 1 : -1;
+                button.upNeighborID = GridSlotIdBase + (gridRows - 1) * gridColumns + column;
+                button.downNeighborID = InventorySlotIdBase + column;
+            }
+
+            // Backpack grid (12 x 3).
+            for (int row = 0; row < inventoryRows && row * inventoryColumns < this.inventory.inventory.Count; row++)
+            {
+                for (int column = 0; column < inventoryColumns && row * inventoryColumns + column < this.inventory.inventory.Count; column++)
+                {
+                    int index = row * inventoryColumns + column;
+                    ClickableComponent slot = this.inventory.inventory[index];
+                    slot.leftNeighborID = column > 0 ? InventorySlotIdBase + index - 1 : -1;
+                    slot.rightNeighborID = column < inventoryColumns - 1 ? InventorySlotIdBase + index + 1 : -1;
+                    slot.upNeighborID = row > 0
+                        ? InventorySlotIdBase + index - inventoryColumns
+                        : FooterButtonIdBase + Math.Min(column / footerColumnSpan, this.footerButtons.Count - 1);
+                    slot.downNeighborID = row < inventoryRows - 1
+                        ? InventorySlotIdBase + index + inventoryColumns
+                        : -1;
+                }
+            }
+
+            this.populateClickableComponentList();
+            this.currentlySnappedComponent = null;
+            if (Game1.options.SnappyMenus)
+                this.snapToDefaultClickableComponent();
+        }
+
+        private int FindNearestSeasonForRow(int gridRow)
+        {
+            if (this.seasonButtons.Count == 0)
+                return 0;
+
+            int columns = this.ItemsToGrabMenu.capacity / this.ItemsToGrabMenu.rows;
+            int slotIndex = Math.Min(this.ItemsToGrabMenu.inventory.Count - 1, gridRow * columns);
+            int slotCenterY = this.ItemsToGrabMenu.inventory[slotIndex].bounds.Center.Y;
+
+            int best = 0;
+            int bestDistance = int.MaxValue;
+            for (int i = 0; i < this.seasonButtons.Count; i++)
+            {
+                int distance = Math.Abs(this.seasonButtons[i].bounds.Center.Y - slotCenterY);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = i;
+                }
+            }
+
+            return best;
+        }
+
+        private int FindNearestGridRow(ClickableComponent button)
+        {
+            int columns = this.ItemsToGrabMenu.capacity / this.ItemsToGrabMenu.rows;
+            int slotCenterY = button.bounds.Center.Y;
+            int best = 0;
+            int bestDistance = int.MaxValue;
+
+            for (int row = 0; row < this.ItemsToGrabMenu.rows; row++)
+            {
+                int index = Math.Min(this.ItemsToGrabMenu.inventory.Count - 1, row * columns);
+                int distance = Math.Abs(this.ItemsToGrabMenu.inventory[index].bounds.Center.Y - slotCenterY);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = row;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// The base implementation collects public fields by reflection. Our
+        /// season/tab/action buttons live in private lists, so add them here.
+        /// </summary>
+        public override void populateClickableComponentList()
+        {
+            base.populateClickableComponentList();
+            this.allClickableComponents.AddRange(this.seasonButtons);
+            this.allClickableComponents.AddRange(this.typeButtons);
+            this.allClickableComponents.AddRange(this.footerButtons);
+        }
+
+        public override void snapToDefaultClickableComponent()
+        {
+            ClickableComponent? target = this.getComponentWithID(GridSlotIdBase);
+            if (target is null && this.typeButtons.Count > 0)
+                target = this.typeButtons[Math.Min(this.typeIndex, this.typeButtons.Count - 1)];
+
+            this.currentlySnappedComponent = target;
+            this.snapCursorToCurrentSnappedComponent();
+        }
+
+        public override void setUpForGamePadMode()
+        {
+            base.setUpForGamePadMode();
+            if (Game1.options.SnappyMenus && this.currentlySnappedComponent is null)
+                this.snapToDefaultClickableComponent();
         }
 
         private void LoadSection(int section, bool commitCurrent)
@@ -707,6 +939,12 @@ namespace SeedBox.Menus
 
         public override void performHoverAction(int x, int y)
         {
+            // Use the vanilla hover pass so items in both the page and the
+            // backpack get the same hover animation and tooltip data
+            // (hoveredItem / description) as in a normal chest menu.
+            base.performHoverAction(x, y);
+            this.upperRightCloseButton?.tryHover(x, y, 0.5f);
+
             this.hoverSeason = -1;
             for (int i = 0; i < this.seasonButtons.Count; i++)
             {
@@ -736,9 +974,6 @@ namespace SeedBox.Menus
                     break;
                 }
             }
-
-            this.ItemsToGrabMenu.performHoverAction(x, y);
-            this.inventory.performHoverAction(x, y);
         }
 
         public override void draw(SpriteBatch b)
@@ -813,14 +1048,15 @@ namespace SeedBox.Menus
             }
 
             // One background image for the four item rows (and only them).
+            // This wraps every cell with a fully visible frame.
             IClickableMenu.drawTextureBox(
                 b,
                 Game1.menuTexture,
                 new Rectangle(0, 256, 60, 60),
-                this.gridRect.X - 8,
-                this.gridRect.Y - 8,
-                this.gridRect.Width + 16,
-                this.gridRect.Height + 16,
+                this.gridPanelRect.X,
+                this.gridPanelRect.Y,
+                this.gridPanelRect.Width,
+                this.gridPanelRect.Height,
                 Color.White,
                 1f,
                 true);
@@ -839,24 +1075,16 @@ namespace SeedBox.Menus
                     hovered: i == this.hoverFooter);
             }
 
-            // Separate backpack panel below the seed box.
-            Game1.drawDialogueBox(
-                this.bottomPanelRect.X,
-                this.bottomPanelRect.Y,
-                this.bottomPanelRect.Width,
-                this.bottomPanelRect.Height,
-                false,
-                true);
-
-            // Backdrop sized to the full 12 x 3 inventory, with padding.
+            // Backpack panel below the seed box, wrapping the whole 12 x 3
+            // grid with the same 24px frame as the page panel.
             IClickableMenu.drawTextureBox(
                 b,
                 Game1.menuTexture,
                 new Rectangle(0, 256, 60, 60),
-                this.playerRect.X - 16,
-                this.playerRect.Y - 16,
-                this.playerRect.Width + 32,
-                this.playerRect.Height + 32,
+                this.bottomPanelRect.X,
+                this.bottomPanelRect.Y,
+                this.bottomPanelRect.Width,
+                this.bottomPanelRect.Height,
                 Color.White,
                 1f,
                 true);
@@ -869,6 +1097,17 @@ namespace SeedBox.Menus
             // leaving an invisible clickable area next to the panel.
             if (ModEntry.ChestsAnywhereLoaded)
                 this.okButton?.draw(b);
+
+            // Same tooltip the vanilla chest menu shows above the cursor.
+            if (this.hoveredItem is not null)
+            {
+                IClickableMenu.drawToolTip(
+                    b,
+                    this.hoveredItem.getDescription(),
+                    this.hoveredItem.DisplayName,
+                    this.hoveredItem,
+                    this.heldItem is not null);
+            }
 
             if (this.heldItem is not null)
             {

@@ -27,6 +27,8 @@
   - 右键点击背包里的物品：存入 1 个；
   - 存入相同物品时优先合并到箱内已有的同种堆叠，不会产生重复堆叠。
 - **只有可种植的种子和树苗可以存入**；收获的花、果实、作物等普通物品会被拒绝。
+- 鼠标悬停在种子箱格子或背包里的物品上时，显示原版样式的物品信息提示（名称、描述、售价等）。
+- **支持手柄操作**：方向键 / 左摇杆可在季节栏、四个标签页、页面格子、四个操作按钮、背包格子和关闭按钮之间移动；A 键存取、X 键单个存取、B 键关闭。
 - 界面不显示数量说明文字。
 
 ## 界面
@@ -60,7 +62,7 @@
 2. 将 `SeedBox` 文件夹放进 `Stardew Valley/Mods/`。
 3. 启动游戏；在皮埃尔商店购买种子箱。
 
-发布包：`bin/Release/SeedBox 1.0.1.zip`（或直接把 `SeedBox` 文件夹放入 Mods）。
+发布包：`bin/Release/SeedBox 1.0.2.zip`（或直接把 `SeedBox` 文件夹放入 Mods）。
 
 ## 编译
 
@@ -76,7 +78,7 @@ dotnet build -c Release
 <GamePath>D:\SteamLibrary\steamapps\common\Stardew Valley</GamePath>
 ```
 
-输出在 `bin/Release/`，同时会生成 `SeedBox 1.0.1.zip`。
+输出在 `bin/Release/`，同时会生成 `SeedBox 1.0.2.zip`。
 
 ## 替换图片
 
